@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestor de Deudas - Marcadores Dinámicos</title>
+    <style>
+        :root {
+            --primary: #3498db;
+            --primary-dark: #2980b9;
+            --orange: #e67e22;
+            --orange-dark: #d35400;
+            --success: #2ecc71;
+            --success-dark: #27ae60;
+            --background: #f5f7fa;
+            --card-bg: #ffffff;
+            --text: #2c3e50;
+            --text-light: #7f8c8d;
+            --danger: #e74c3c;
+            --danger-dark: #c0392b;
+            --warning: #f1c40f;
+            --border: #ddd;
+            --total-bg: #1a1a1a;
+            --total-border: #2d2d2d;
+            --item-bg: #f8f9fa;
+            --history-bg: #f1f5f9;
+        }
+
+        [data-theme="dark"] {
+            --background: #121212;
+            --card-bg: #1e1e1e;
+            --text: #e0e0e0;
+            --text-light: #a0a0a0;
+            --border: #333;
+            --total-bg: #0a0a0a;
+            --total-border: #222;
+            --item-bg: #2a2a2a;
+            --history-bg: #222;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--background);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 500px;
+            background: var(--card-bg);
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+            position: relative;
+            overflow: hidden;
+            transition: background-color 0.3s;
+        }
+
+        .tabs-container {
+            position: relative;
+            display: flex;
+            background: var(--item-bg);
+            padding: 4px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border: 1px solid var(--border);
+            z-index: 1;
+            overflow: hidden;
+        }
+        
+        .tabs-container.hidden { display: none; }
+
+        .tab-slider {
+            position: absolute;
+            top: 4px; left: 4px;
+            width: calc(50% - 4px); height: calc(100% - 8px);
+            border-radius: 7px;
+            background: #3498db;
+            transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1), background 0.35s ease;
+            z-index: -1;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        }
+
+        .tabs-container.debo-active .tab-slider {
+            transform: translateX(100%);
+            background: #e67e22;
+        }
+
+        .tab-btn {
+            flex: 1; padding: 12px; background: transparent; border: none;
+            color: var(--text-light); font-weight: bold; cursor: pointer;
+            border-radius: 7px; transition: color 0.3s ease; font-size: 14px;
+            z-index: 2; text-align: center;
+        }
+
+        .tab-btn.active { color: #ffffff !important; }
+
+        h1, h2 { text-align: center; margin-bottom: 5px; color: var(--text); }
+        h1 { font-size: 24px; }
+        h2 { font-size: 20px; margin-top: 0; }
+
+        .back-btn {
+            background: #e2e8f0; color: #2c3e50; padding: 8px 12px;
+            border-radius: 6px; border: none; cursor: pointer; font-weight: 600;
+            transition: background 0.2s;
+        }
+        .back-btn:hover { background: #cbd5e1; }
+        [data-theme="dark"] .back-btn { background: #333; color: #fff; }
+        [data-theme="dark"] .back-btn:hover { background: #444; }
+
+        .total-box {
+            background: var(--total-bg); color: white; text-align: center;
+            padding: 20px; border-radius: 10px; margin: 20px 0;
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.9); border: 2px solid var(--total-border);
+        }
+
+        .total-box h3 { margin: 0 0 12px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: #888; }
+        .flap-wrapper { margin-bottom: 15px; }
+        .flap-wrapper:last-child { margin-bottom: 0; }
+
+        /* --- MARCADOR SPLIT-FLAP --- */
+        .flap-board { display: inline-flex; justify-content: center; align-items: center; gap: 4px; background: #050505; padding: 10px 14px; border-radius: 8px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); }
+        .flap-tick { position: relative; width: 28px; height: 46px; background: #111; border-radius: 4px; perspective: 300px; font-family: 'Courier New', Courier, monospace; font-size: 32px; font-weight: bold; color: #fff; }
+        .tick-top, .tick-bottom { position: absolute; left: 0; width: 100%; height: 50%; overflow: hidden; background: #151515; text-align: center; box-sizing: border-box; }
+        .tick-top { top: 0; line-height: 46px; border-top-left-radius: 4px; border-top-right-radius: 4px; border-bottom: 1px solid #000; }
+        .tick-bottom { bottom: 0; line-height: 0px; border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }
+        .tick-flip { position: absolute; left: 0; top: 0; width: 100%; height: 50%; transform-style: preserve-3d; transform-origin: bottom center; z-index: 3; }
+        .run-flip { animation: flipDown 0.12s linear forwards; }
+
+        .flip-front, .flip-back { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; background: #151515; text-align: center; backface-visibility: hidden; box-sizing: border-box; }
+        .flip-front { line-height: 46px; border-top-left-radius: 4px; border-top-right-radius: 4px; border-bottom: 1px solid #000; }
+        .flip-back { line-height: 0px; border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; transform: rotateX(180deg); }
+
+        @keyframes flipDown { 0% { transform: rotateX(0deg); } 100% { transform: rotateX(-180deg); } }
+
+        .flap-tick.symbol { width: auto; background: transparent; }
+        .flap-tick.symbol.comma { margin-left: 4px; margin-right: 4px; }
+        .flap-tick.symbol.currency-sign { margin-left: 10px; }
+        .flap-tick.symbol .tick-top, .flap-tick.symbol .tick-bottom { background: #1a1a1a; color: var(--warning); padding: 0 6px; position: relative; width: auto; }
+
+        /* --- FORMULARIOS --- */
+        .form-group { margin-bottom: 15px; }
+        .form-row { display: flex; gap: 10px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 14px; }
+        input, select.form-input { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; box-sizing: border-box; font-size: 16px; background: var(--card-bg); color: var(--text); }
+        input:focus, select.form-input:focus { outline: none; border-color: var(--primary); }
+
+        button.main-btn { width: 100%; padding: 12px; background-color: var(--primary); color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; transition: background 0.2s; }
+        button.main-btn:hover { background-color: var(--primary-dark); }
+        button.success-btn { background-color: var(--success); }
+        button.success-btn:hover { background-color: var(--success-dark); }
+
+        .list { margin-top: 25px; list-style: none; padding: 0; }
+        .item { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: var(--item-bg); border-radius: 8px; margin-bottom: 10px; border-left: 4px solid var(--primary); cursor: pointer; transition: all 0.3s ease; }
+        .item:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .profile-mode .item { border-left-color: var(--success); cursor: default; }
+
+        .item.fade-out { opacity: 0; transform: translateX(50px); max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; border-left-width: 0; overflow: hidden; }
+        .item-title { font-weight: bold; display: inline-flex; align-items: center; gap: 6px; }
+        .item-subtitle { font-size: 12px; color: var(--text-light); display: block; }
+        .item-right { display: flex; align-items: center; gap: 4px; }
+        .item-amount { font-weight: bold; font-size: 18px; margin-right: 5px; }
+        
+        .action-icon-btn { background: none; border: none; font-size: 16px; cursor: pointer; padding: 5px; border-radius: 4px; transition: background 0.2s; }
+        .action-icon-btn:hover { background: #e2e8f0; }
+        [data-theme="dark"] .action-icon-btn:hover { background: #333; }
+        .delete-btn { color: var(--danger); }
+        .edit-btn { color: var(--primary); }
+
+        .empty-state { text-align: center; color: var(--text-light); font-style: italic; margin-top: 20px; }
+
+        .history-section { margin-top: 35px; border-top: 1px dashed var(--border); padding-top: 20px; }
+        .history-header-wrapper { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .history-title { font-size: 14px; font-weight: bold; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.5px; margin: 0; }
+        .toggle-history-btn { background: none; border: none; color: var(--primary); cursor: pointer; font-size: 12px; font-weight: bold; padding: 4px 8px; border-radius: 4px; }
+        .toggle-history-btn:hover { background: var(--item-bg); }
+        
+        .history-content { transition: max-height 0.3s ease, opacity 0.3s ease; overflow: hidden; }
+        .history-content.collapsed { max-height: 0 !important; opacity: 0; pointer-events: none; }
+        .history-item { border-left-color: #94a3b8; background: var(--history-bg); cursor: default; opacity: 0.85; margin-top: 10px; }
+        .history-item:hover { transform: none; box-shadow: none; }
+        .history-date { font-size: 11px; color: var(--text-light); margin-top: 4px; display: block;}
+
+        /* MODALES */
+        .modal-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center; opacity: 0; pointer-events: none; transition: opacity 0.3s ease; z-index: 10; }
+        .modal-overlay.active { opacity: 1; pointer-events: auto; }
+        .modal-box { background: var(--card-bg); padding: 25px; border-radius: 12px; width: 80%; max-width: 350px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.3); border-top: 8px solid var(--danger); }
+        .modal-box.edit-mode { border-top-color: var(--primary); }
+        .modal-box.pay-mode { border-top-color: var(--success); }
+        .modal-box h3 { margin-top: 0; font-size: 20px; color: var(--text); }
+        .modal-box p { color: var(--text); }
+        .modal-buttons { display: flex; gap: 10px; margin-top: 15px; }
+        .modal-btn { flex: 1; padding: 10px; border-radius: 6px; border: none; font-weight: bold; cursor: pointer; }
+        .btn-confirm { background: var(--danger); color: white; }
+        .btn-confirm:hover { background: var(--danger-dark); }
+        .btn-save { background: var(--primary); color: white; }
+        .btn-pay { background: var(--success); color: white; }
+        .btn-cancel { background: #e2e8f0; color: #2c3e50; }
+        [data-theme="dark"] .btn-cancel { background: #333; color: #fff; }
+
+        #mainView, #profileView { display: none; }
+        .active-view { display: block !important; }
+
+        .theme-toggle-btn { position: fixed; bottom: 20px; right: 20px; width: 45px; height: 45px; border-radius: 50%; background: var(--primary); color: white; border: none; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.2); font-size: 20px; display: flex; justify-content: center; align-items: center; z-index: 100; transition: transform 0.2s; }
+        .theme-toggle-btn:hover { transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+<button class="theme-toggle-btn" id="themeToggleBtn" title="Cambiar tema">🌙</button>
+
+<div class="container">
+    
+    <div class="tabs-container" id="tabsContainer">
+        <div class="tab-slider" id="tabSlider"></div>
+        <button class="tab-btn active" id="tabToMeDeben">💰 Me deben</button>
+        <button class="tab-btn" id="tabToDebo">💸 Debo</button>
+    </div>
+
+    <!-- MODAL BORRADO -->
+    <div class="modal-overlay" id="deleteModal">
+        <div class="modal-box">
+            <h3 style="color: var(--danger)">⚠️ ¡Atención!</h3>
+            <p id="modalMessage">¿Seguro?</p>
+            <div class="modal-buttons">
+                <button class="modal-btn btn-cancel" id="cancelBtn">Cancelar</button>
+                <button class="modal-btn btn-confirm" id="confirmBtn">Borrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL LIQUIDAR (NUEVO AVISO EN ROJO) -->
+    <div class="modal-overlay" id="resolveModal">
+        <div class="modal-box" style="border-top-color: var(--danger);">
+            <h3 style="color: var(--danger)">⚠️ Aviso de Liquidación</h3>
+            <p id="resolveModalMessage" style="font-size: 15px; margin: 15px 0; line-height: 1.4;"></p>
+            <div class="modal-buttons">
+                <button class="modal-btn btn-cancel" id="cancelResolveBtn">Cancelar</button>
+                <button class="modal-btn btn-confirm" id="confirmResolveBtn">Liquidar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL EDICIÓN -->
+    <div class="modal-overlay" id="editModal">
+        <div class="modal-box edit-mode">
+            <h3 style="color: var(--primary)">✏️ Editar Registro</h3>
+            <div class="form-group" style="text-align: left;" id="editFieldGroup1">
+                <label id="editLabel1">Nombre</label>
+                <input type="text" id="editInput1">
+            </div>
+            <div class="form-group" style="text-align: left;" id="editFieldGroupCurrency">
+                <label>Divisa del Perfil</label>
+                <select id="editInputCurrency" class="form-input">
+                    <option value="€">Euro (€)</option>
+                    <option value="$">Dólar ($)</option>
+                    <option value="£">Libra (£)</option>
+                    <option value="¥">Yen (¥)</option>
+                </select>
+            </div>
+            <div class="form-group" style="text-align: left;" id="editFieldGroup2">
+                <label id="editLabel2">Importe</label>
+                <input type="number" id="editInput2" step="0.01">
+            </div>
+            <div class="modal-buttons">
+                <button class="modal-btn btn-cancel" id="cancelEditBtn">Cancelar</button>
+                <button class="modal-btn btn-save" id="saveEditBtn">Guardar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL ABONO -->
+    <div class="modal-overlay" id="payModal">
+        <div class="modal-box pay-mode">
+            <h3 style="color: var(--success)">💵 Registrar Pago</h3>
+            <p id="payModalConcept" style="font-weight: bold; margin-bottom: 5px;"></p>
+            <p id="payModalMax" style="font-size: 13px; color: var(--text-light); margin-top: 0;"></p>
+            <div class="form-group" style="text-align: left;">
+                <label for="payAmountInput" id="payAmountLabel">Cantidad</label>
+                <input type="number" id="payAmountInput" step="0.01">
+            </div>
+            <div class="modal-buttons">
+                <button class="modal-btn btn-cancel" id="cancelPayBtn">Cancelar</button>
+                <button class="modal-btn btn-pay" id="savePayBtn">Abonar</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- VISTA PRINCIPAL -->
+    <div id="mainView" class="active-view">
+        <h1 id="mainTitle">👥 Personas que me deben:</h1>
+        
+        <!-- Contenedor global de totales -->
+        <div class="total-box" id="globalTotalsContainer">
+            <h3 id="globalTotalLabel">Totales Pendientes</h3>
+            <div id="globalFlapsList"></div>
+        </div>
+
+        <form onsubmit="return false;">
+            <div class="form-row">
+                <div class="form-group" style="flex: 2;">
+                    <label for="newPersonName" id="newPersonLabel">Nueva Persona</label>
+                    <input type="text" id="newPersonName" placeholder="Ej. Carlos Martínez">
+                </div>
+                <div class="form-group" style="flex: 1;">
+                    <label for="newPersonCurrency">Divisa</label>
+                    <select id="newPersonCurrency" class="form-input" style="padding: 9px;">
+                        <option value="€">€</option>
+                        <option value="$">$</option>
+                        <option value="£">£</option>
+                        <option value="¥">¥</option>
+                    </select>
+                </div>
+            </div>
+            <button type="button" class="main-btn" id="addPersonBtn">Crear Perfil</button>
+        </form>
+
+        <ul class="list" id="peopleList"></ul>
+        <div id="emptyPeopleMessage" class="empty-state">No has añadido a nadie todavía.</div>
+    </div>
+
+    <!-- VISTA DE PERFIL -->
+    <div id="profileView">
+        <div class="header-actions">
+            <button class="back-btn" id="backToMainBtn">← Volver</button>
+            <span id="profileCurrencyBadge" style="background: var(--item-bg); padding: 6px 12px; border-radius: 20px; font-weight: bold; font-size: 13px; border: 1px solid var(--border);"></span>
+        </div>
+        <h2 id="profileName">Perfil</h2>
+        
+        <div class="total-box">
+            <h3 id="personTotalLabel">Me debe en total</h3>
+            <div class="flap-board" id="personFlapBoard"></div>
+        </div>
+
+        <form onsubmit="return false;">
+            <div class="form-group">
+                <label for="debtAmount" id="debtAmountLabel">¿Cuánto importe?</label>
+                <input type="number" id="debtAmount" step="0.01" placeholder="Ej. 12.50">
+            </div>
+            <div class="form-group">
+                <label for="debtReason">¿Por qué concepto?</label>
+                <input type="text" id="debtReason" placeholder="Ej. Entrada de cine">
+            </div>
+            <button type="button" class="main-btn success-btn" id="addDebtBtn">Agregar Concepto</button>
+        </form>
+
+        <ul class="list profile-mode" id="debtList"></ul>
+        <div id="emptyDebtsMessage" class="empty-state">Sin conceptos.</div>
+
+        <div class="history-section" id="historySection">
+            <div class="history-header-wrapper">
+                <div class="history-title" id="historyTitle">📜 Historial</div>
+                <button class="toggle-history-btn" id="toggleHistoryBtn" onclick="toggleHistoryVisibility()">👁️ Ocultar</button>
+            </div>
+            <div class="history-content" id="historyContent">
+                <ul class="list profile-mode" id="historyList" style="margin-top:0;"></ul>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    let dataMeDeben = [];
+    let dataDebo = [];
+    
+    let currentTab = 'meDeben'; 
+    let currentPersonIndex = null;
+    let indexToDelete = null;
+    let indexToResolve = null; // Guardar índice de la deuda a liquidar
+    let editingTarget = null; 
+    let payingTargetIndex = null; 
+    let historyIsVisible = true;
+
+    // Guardado de estados numéricos anteriores para animar flaps
+    let oldGlobalTotalsMap = {}; 
+    let oldPersonTotal = 0;
+
+    function getActiveData() {
+        return currentTab === 'meDeben' ? dataMeDeben : dataDebo;
+    }
+
+    function getPersonCurrency() {
+        const activeData = getActiveData();
+        if (currentPersonIndex !== null && activeData[currentPersonIndex]) {
+            return activeData[currentPersonIndex].currency || '€';
+        }
+        return '€';
+    }
+
+    function getFormattedDate() {
+        const now = new Date();
+        return `${now.getDate().toString().padStart(2, '0')}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getFullYear()}`;
+    }
+
+    function loadData() {
+        try {
+            const savedMeDeben = window.localStorage.getItem('debtTracker_MeDeben_v3');
+            if (savedMeDeben) dataMeDeben = JSON.parse(savedMeDeben);
+            
+            const savedDebo = window.localStorage.getItem('debtTracker_Debo_v3');
+            if (savedDebo) dataDebo = JSON.parse(savedDebo);
+
+            const savedTheme = window.localStorage.getItem('debtTrackerTheme') || 'light';
+            document.documentElement.setAttribute('data-theme', savedTheme);
+            document.getElementById('themeToggleBtn').textContent = savedTheme === 'dark' ? '☀️' : '🌙';
+
+            const savedHistoryVisibility = window.localStorage.getItem('debtTrackerHistoryVisible');
+            if (savedHistoryVisibility !== null) historyIsVisible = savedHistoryVisibility === 'true';
+        } catch (e) {}
+    }
+
+    function saveToStorage() {
+        try { 
+            window.localStorage.setItem('debtTracker_MeDeben_v3', JSON.stringify(dataMeDeben));
+            window.localStorage.setItem('debtTracker_Debo_v3', JSON.stringify(dataDebo));
+            window.localStorage.setItem('debtTrackerHistoryVisible', historyIsVisible);
+        } catch (e) {}
+    }
+
+    document.getElementById('tabToMeDeben').addEventListener('click', () => switchTab('meDeben'));
+    document.getElementById('tabToDebo').addEventListener('click', () => switchTab('debo'));
+
+    function switchTab(tab) {
+        if (currentTab === tab) return;
+        currentTab = tab;
+        
+        const tabsContainer = document.getElementById('tabsContainer');
+        document.getElementById('tabToMeDeben').classList.toggle('active', tab === 'meDeben');
+        document.getElementById('tabToDebo').classList.toggle('active', tab === 'debo');
+        
+        if(tab === 'meDeben') {
+            tabsContainer.classList.remove('debo-active');
+            document.documentElement.style.setProperty('--primary', '#3498db');
+            document.documentElement.style.setProperty('--primary-dark', '#2980b9');
+        } else {
+            tabsContainer.classList.add('debo-active');
+            document.documentElement.style.setProperty('--primary', '#e67e22');
+            document.documentElement.style.setProperty('--primary-dark', '#d35400');
+        }
+
+        currentPersonIndex = null;
+        profileView.classList.remove('active-view');
+        mainView.classList.add('active-view');
+        tabsContainer.classList.remove('hidden');
+
+        renderMainView(true);
+    }
+
+    window.toggleHistoryVisibility = function() {
+        historyIsVisible = !historyIsVisible;
+        saveToStorage();
+        applyHistoryVisibility();
+    };
+
+    function applyHistoryVisibility() {
+        const content = document.getElementById('historyContent');
+        const btn = document.getElementById('toggleHistoryBtn');
+        if (!content || !btn) return;
+        if (historyIsVisible) {
+            content.classList.remove('collapsed');
+            content.style.maxHeight = content.scrollHeight + "px";
+            btn.textContent = "👁️ Ocultar";
+        } else {
+            content.classList.add('collapsed');
+            btn.textContent = "👁️ Mostrar";
+        }
+    }
+
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        const currentTheme = document.documentElement.getAttribute('data-theme');
+        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', newTheme);
+        document.getElementById('themeToggleBtn').textContent = newTheme === 'dark' ? '☀️' : '🌙';
+        window.localStorage.setItem('debtTrackerTheme', newTheme);
+    });
+
+    const mainView = document.getElementById('mainView');
+    const profileView = document.getElementById('profileView');
+    const peopleList = document.getElementById('peopleList');
+    const debtList = document.getElementById('debtList');
+    const historyList = document.getElementById('historyList');
+    const profileNameHeader = document.getElementById('profileName');
+    const emptyPeopleMessage = document.getElementById('emptyPeopleMessage');
+    const emptyDebtsMessage = document.getElementById('emptyDebtsMessage');
+    const mainTitle = document.getElementById('mainTitle');
+    
+    const deleteModal = document.getElementById('deleteModal');
+    const confirmBtn = document.getElementById('confirmBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const modalMessage = document.getElementById('modalMessage');
+
+    const resolveModal = document.getElementById('resolveModal');
+    const confirmResolveBtn = document.getElementById('confirmResolveBtn');
+    const cancelResolveBtn = document.getElementById('cancelResolveBtn');
+    const resolveModalMessage = document.getElementById('resolveModalMessage');
+
+    const editModal = document.getElementById('editModal');
+    const cancelEditBtn = document.getElementById('cancelEditBtn');
+    const saveEditBtn = document.getElementById('saveEditBtn');
+
+    const payModal = document.getElementById('payModal');
+    const cancelPayBtn = document.getElementById('cancelPayBtn');
+    const savePayBtn = document.getElementById('savePayBtn');
+    const payAmountInput = document.getElementById('payAmountInput');
+
+    function createStaticTick(char) {
+        const tick = document.createElement('div');
+        tick.className = 'flap-tick';
+        tick.innerHTML = `<div class="tick-top">${char}</div><div class="tick-bottom">${char}</div>`;
+        return tick;
+    }
+
+    function prepareBoard(boardElement, endString, currentCurrencySign) {
+        if (boardElement.children.length === endString.length + 1) {
+            return;
+        }
+
+        boardElement.innerHTML = '';
+        for (let i = 0; i < endString.length; i++) {
+            if (endString[i] === '.') {
+                const comma = document.createElement('div');
+                comma.className = 'flap-tick symbol comma';
+                comma.innerHTML = `<div class="tick-top">,</div><div class="tick-bottom">,</div>`;
+                boardElement.appendChild(comma);
+            } else {
+                boardElement.appendChild(createStaticTick('0'));
+            }
+        }
+        
+        const currencyTick = document.createElement('div');
+        currencyTick.className = 'flap-tick symbol currency-sign';
+        currencyTick.innerHTML = `<div class="tick-top">${currentCurrencySign}</div><div class="tick-bottom">${currentCurrencySign}</div>`;
+        boardElement.appendChild(currencyTick);
+    }
+
+    function flipSlotSequentially(el, currentCh, targetCh, initialDelay) {
+        if (currentCh === targetCh) {
+            el.innerHTML = `<div class="tick-top">${targetCh}</div><div class="tick-bottom">${targetCh}</div>`;
+            return;
+        }
+
+        setTimeout(() => {
+            function runNextStep() {
+                if (currentCh === targetCh) return;
+                let nextCh = ((parseInt(currentCh) + 1) % 10).toString();
+
+                el.innerHTML = `
+                    <div class="tick-top">${nextCh}</div>
+                    <div class="tick-bottom">${currentCh}</div>
+                    <div class="tick-flip">
+                        <div class="flip-front">${currentCh}</div>
+                        <div class="flip-back">${nextCh}</div>
+                    </div>
+                `;
+
+                const flipNode = el.querySelector('.tick-flip');
+                if (flipNode) {
+                    flipNode.getBoundingClientRect();
+                    flipNode.classList.add('run-flip');
+
+                    flipNode.addEventListener('animationend', () => {
+                        el.innerHTML = `<div class="tick-top">${nextCh}</div><div class="tick-bottom">${nextCh}</div>`;
+                        currentCh = nextCh;
+                        if (currentCh !== targetCh) {
+                            setTimeout(runNextStep, 25);
+                        }
+                    });
+                }
+            }
+            runNextStep();
+        }, initialDelay);
+    }
+
+    function animateBoardSequence(boardElement, start, end, currencySign) {
+        let maxLen = Math.max(start.toFixed(2).split('.')[0].length, end.toFixed(2).split('.')[0].length);
+        maxLen = Math.max(maxLen, 1);
+
+        function formatWithPadding(val, len) {
+            let fixed = val.toFixed(2);
+            let parts = fixed.split('.');
+            return parts[0].padStart(len, '0') + '.' + parts[1];
+        }
+
+        let startString = formatWithPadding(start, maxLen);
+        let endString = formatWithPadding(end, maxLen);
+
+        prepareBoard(boardElement, endString, currencySign);
+
+        const totalLen = endString.length;
+        for (let i = 0; i < totalLen; i++) {
+            if (endString[i] === '.') continue;
+
+            const startCh = startString[i] || '0';
+            const targetCh = endString[i];
+
+            const distanceFromRight = (totalLen - 1) - i;
+            const cascadeDelay = distanceFromRight * 120;
+
+            flipSlotSequentially(boardElement.children[i], startCh, targetCh, cascadeDelay);
+        }
+    }
+
+    function drawBoard(boardElement, endValue, currencySign) {
+        let fixed = endValue.toFixed(2);
+        let parts = fixed.split('.');
+        let len = Math.max(parts[0].length, 1);
+        let endString = parts[0].padStart(len, '0') + '.' + parts[1];
+
+        prepareBoard(boardElement, endString, currencySign);
+
+        for (let i = 0; i < endString.length; i++) {
+            const el = boardElement.children[i];
+            if (endString[i] === '.') continue;
+            el.innerHTML = `
+                <div class="tick-top">${endString[i]}</div>
+                <div class="tick-bottom">${endString[i]}</div>
+            `;
+        }
+    }
+
+    function init() {
+        loadData();
+        renderMainView(false);
+    }
+
+    function renderMainView(shouldAnimate = true) {
+        const activeData = getActiveData();
+        peopleList.innerHTML = '';
+        
+        let currencyTotals = {};
+
+        if (currentTab === 'meDeben') {
+            mainTitle.innerHTML = (activeData.length === 1) ? '👤 Persona que me debe:' : '👥 Personas que me deben:';
+            document.getElementById('globalTotalLabel').textContent = "Totales que te deben";
+            document.getElementById('newPersonLabel').textContent = "Nueva Persona";
+            emptyPeopleMessage.textContent = "No has añadido a nadie todavía.";
+        } else {
+            mainTitle.innerHTML = (activeData.length === 1) ? '👤 Persona a la que debo:' : '👥 Personas a las que debo:';
+            document.getElementById('globalTotalLabel').textContent = "Totales que debes";
+            document.getElementById('newPersonLabel').textContent = "A quién le debes";
+            emptyPeopleMessage.textContent = "¡Libre de deudas!";
+        }
+
+        document.getElementById('globalTotalsContainer').style.display = 'block';
+
+        if (activeData.length === 0) {
+            emptyPeopleMessage.style.display = 'block';
+        } else {
+            emptyPeopleMessage.style.display = 'none';
+
+            activeData.forEach((person, index) => {
+                let pCurrency = person.currency || '€';
+                let personTotal = person.debts.reduce((sum, d) => sum + parseFloat(d.amount), 0);
+                
+                if (!currencyTotals[pCurrency]) {
+                    currencyTotals[pCurrency] = 0;
+                }
+                currencyTotals[pCurrency] += personTotal;
+
+                const li = document.createElement('li');
+                li.className = 'item';
+                li.id = `person-item-${index}`;
+                li.onclick = () => openProfile(index); 
+
+                li.innerHTML = `
+                    <div>
+                        <span class="item-title">${person.name} <span style="font-weight:normal; font-size:12px; color:var(--text-light)">(${pCurrency})</span></span>
+                        <span class="item-subtitle">${person.debts.length} concepto(s) pendiente(s)</span>
+                    </div>
+                    <div class="item-right" onclick="event.stopPropagation();">
+                        <span class="item-amount">${personTotal.toFixed(2)} ${pCurrency}</span>
+                        <button class="action-icon-btn edit-btn" onclick="triggerEditPerson(${index})" title="Editar perfil">✏️</button>
+                        <button class="action-icon-btn delete-btn" onclick="triggerDeletePerson(${index})" title="Eliminar">🗑️</button>
+                    </div>
+                `;
+                peopleList.appendChild(li);
+            });
+        }
+
+        const globalFlapsList = document.getElementById('globalFlapsList');
+        globalFlapsList.innerHTML = '';
+
+        const currenciesPresent = Object.keys(currencyTotals).sort();
+
+        if (currenciesPresent.length === 0) {
+            const wrap = document.createElement('div');
+            wrap.className = 'flap-wrapper';
+            const board = document.createElement('div');
+            board.className = 'flap-board';
+            wrap.appendChild(board);
+            globalFlapsList.appendChild(wrap);
+            
+            drawBoard(board, 0, '€');
+            oldGlobalTotalsMap = { '€': 0 }; 
+        } else {
+            currenciesPresent.forEach(cur => {
+                const targetValue = currencyTotals[cur];
+                const oldVal = oldGlobalTotalsMap[cur] || 0;
+
+                const wrap = document.createElement('div');
+                wrap.className = 'flap-wrapper';
+                
+                const board = document.createElement('div');
+                board.className = 'flap-board';
+                wrap.appendChild(board);
+                globalFlapsList.appendChild(wrap);
+
+                if (shouldAnimate) {
+                    animateBoardSequence(board, oldVal, targetValue, cur);
+                } else {
+                    drawBoard(board, targetValue, cur);
+                }
+                
+                oldGlobalTotalsMap[cur] = targetValue;
+            });
+        }
+
+        for (let key in oldGlobalTotalsMap) {
+            if (currenciesPresent.length > 0 && !currencyTotals[key]) {
+                delete oldGlobalTotalsMap[key];
+            }
+        }
+    }
+
+    function renderProfileView(shouldAnimate = true) {
+        const activeData = getActiveData();
+        const person = activeData[currentPersonIndex];
+        const pCurrency = person.currency || '€';
+        
+        document.getElementById('profileCurrencyBadge').textContent = `Divisa: ${pCurrency}`;
+        debtList.innerHTML = '';
+        historyList.innerHTML = '';
+        let total = 0;
+
+        if(currentTab === 'meDeben') {
+            profileNameHeader.textContent = `Perfil de ${person.name}`;
+            document.getElementById('personTotalLabel').textContent = "Me debe en total";
+            document.getElementById('debtAmountLabel').textContent = `¿Cuánto te debe? (${pCurrency})`;
+            emptyDebtsMessage.textContent = "Esta persona está al día contigo.";
+            document.getElementById('payAmountLabel').textContent = `Cantidad entregada (${pCurrency})`;
+        } else {
+            profileNameHeader.textContent = `Le debo a: ${person.name}`;
+            document.getElementById('personTotalLabel').textContent = "Le debo en total";
+            document.getElementById('debtAmountLabel').textContent = `¿Cuánto le debes? (${pCurrency})`;
+            emptyDebtsMessage.textContent = "Estás al día con esta persona.";
+            document.getElementById('payAmountLabel').textContent = `Cantidad a pagar (${pCurrency})`;
+        }
+
+        if (person.debts.length === 0) {
+            emptyDebtsMessage.style.display = 'block';
+        } else {
+            emptyDebtsMessage.style.display = 'none';
+
+            person.debts.forEach((debt, index) => {
+                const amount = parseFloat(debt.amount) || 0;
+                total += amount;
+
+                let infoPrecioInicial = '';
+                if(debt.initialAmount && debt.initialAmount !== amount) {
+                    infoPrecioInicial = `<span style="font-size: 11px; color: var(--text-light); display:block; margin-top:2px;">(Inicial: ${debt.initialAmount.toFixed(2)} ${pCurrency})</span>`;
+                }
+
+                const li = document.createElement('li');
+                li.className = 'item';
+                li.id = `debt-item-${index}`;
+                
+                li.innerHTML = `
+                    <div style="flex: 1; min-width: 0; padding-right: 10px;">
+                        <span class="item-title" style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${debt.reason || 'Sin motivo'}</span>
+                        ${infoPrecioInicial}
+                        <span class="item-subtitle" style="margin-top: 3px;">Añadido el ${debt.date || getFormattedDate()}</span>
+                    </div>
+                    <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 8px;">
+                        <span class="item-amount" style="margin-right: 0; font-size: 19px; color: var(--text);">${amount.toFixed(2)} ${pCurrency}</span>
+                        <div style="display: flex; gap: 5px;">
+                            <button class="action-icon-btn edit-btn" onclick="triggerEditDebt(${index})" title="Editar concepto" style="padding: 2px 6px;">✏️</button>
+                            <button class="back-btn" onclick="triggerPayModal(${index})" style="padding: 4px 8px; font-size: 12px; margin: 0; background: #fef3c7; color: #b45309; border-radius: 4px;">💶 Abonar</button>
+                            <button class="back-btn" onclick="triggerResolveDebtDirect(${index})" style="padding: 4px 8px; font-size: 12px; margin: 0; background: #dcfce7; color: #15803d; border-radius: 4px;">✅ Liquidar</button>
+                        </div>
+                    </div>
+                `;
+                debtList.appendChild(li);
+            });
+        }
+
+        if (!person.history || person.history.length === 0) {
+            document.getElementById('historySection').style.display = 'none';
+        } else {
+            document.getElementById('historySection').style.display = 'block';
+            person.history.forEach((h) => {
+                const li = document.createElement('li');
+                li.className = 'item history-item';
+                
+                let desgloseHTML = '';
+                if(h.isAbono && h.precioInicial !== undefined) {
+                    desgloseHTML = `
+                        <div style="font-size: 12px; color: var(--text-light); margin-top: 4px;">
+                            <span>Precio inicial: <strong>${h.precioInicial.toFixed(2)} ${pCurrency}</strong></span><br>
+                            <span>Abono: <strong style="color: var(--orange);">${h.amount.toFixed(2)} ${pCurrency}</strong></span><br>
+                            <span>Restante: <strong>${h.totalRestante.toFixed(2)} ${pCurrency}</strong></span>
+                        </div>
+                    `;
+                }
+
+                li.innerHTML = `
+                    <div style="flex: 1;">
+                        <span class="item-title"><strong>${h.reason}</strong></span>
+                        ${desgloseHTML}
+                        <span class="history-date">Realizado el ${h.date}</span>
+                    </div>
+                    <div class="item-right" style="align-self: flex-start; margin-top: 2px;">
+                        <span class="item-amount" style="color: var(--orange); font-size: 16px;">
+                            ${h.isAbono ? '-' : ''}${parseFloat(h.amount).toFixed(2)} ${pCurrency}
+                        </span>
+                    </div>
+                `;
+                historyList.appendChild(li);
+            });
+            applyHistoryVisibility();
+        }
+
+        const personFlapBoard = document.getElementById('personFlapBoard');
+        if (shouldAnimate) {
+            animateBoardSequence(personFlapBoard, oldPersonTotal, total, pCurrency);
+        } else {
+            drawBoard(personFlapBoard, total, pCurrency);
+        }
+        oldPersonTotal = total;
+    }
+
+    document.getElementById('addPersonBtn').addEventListener('click', () => {
+        const input = document.getElementById('newPersonName');
+        const currencySelect = document.getElementById('newPersonCurrency');
+        const name = input.value.trim();
+        if (name === '') return;
+
+        const activeData = getActiveData();
+        activeData.push({ 
+            name: name, 
+            currency: currencySelect.value, 
+            debts: [], 
+            history: [] 
+        });
+        saveToStorage();
+        renderMainView(true);
+        input.value = '';
+    });
+
+    document.getElementById('addDebtBtn').addEventListener('click', () => {
+        const amountInput = document.getElementById('debtAmount');
+        const reasonInput = document.getElementById('debtReason');
+        const amount = parseFloat(amountInput.value);
+        const reason = reasonInput.value.trim();
+
+        if (isNaN(amount) || amount <= 0) return;
+
+        const activeData = getActiveData();
+        if (!activeData[currentPersonIndex].history) activeData[currentPersonIndex].history = [];
+
+        activeData[currentPersonIndex].debts.push({
+            amount: amount,
+            initialAmount: amount, 
+            reason: reason || (currentTab === 'meDeben' ? 'Gasto general' : 'Préstamo'),
+            date: getFormattedDate()
+        });
+
+        saveToStorage();
+        renderProfileView(true);
+        amountInput.value = '';
+        reasonInput.value = '';
+    });
+
+    window.triggerEditPerson = function(index) {
+        const activeData = getActiveData();
+        editingTarget = { type: 'person', personIndex: index };
+        document.getElementById('editLabel1').textContent = 'Nombre del Perfil';
+        document.getElementById('editInput1').value = activeData[index].name;
+        document.getElementById('editInputCurrency').value = activeData[index].currency || '€';
+        
+        document.getElementById('editFieldGroupCurrency').style.display = 'block';
+        document.getElementById('editFieldGroup2').style.display = 'none';
+        editModal.classList.add('active');
+    };
+
+    window.triggerEditDebt = function(index) {
+        const activeData = getActiveData();
+        const pCurrency = getPersonCurrency();
+        editingTarget = { type: 'debt', debtIndex: index };
+        document.getElementById('editLabel1').textContent = 'Concepto / Motivo';
+        document.getElementById('editInput1').value = activeData[currentPersonIndex].debts[index].reason;
+        document.getElementById('editLabel2').textContent = `Importe Actual (${pCurrency})`;
+        document.getElementById('editInput2').value = activeData[currentPersonIndex].debts[index].amount;
+        
+        document.getElementById('editFieldGroupCurrency').style.display = 'none';
+        document.getElementById('editFieldGroup2').style.display = 'block';
+        editModal.classList.add('active');
+    };
+
+    saveEditBtn.addEventListener('click', () => {
+        if (!editingTarget) return;
+        const activeData = getActiveData();
+
+        if (editingTarget.type === 'person') {
+            const newName = document.getElementById('editInput1').value.trim();
+            const newCurrency = document.getElementById('editInputCurrency').value;
+            if (newName !== '') {
+                activeData[editingTarget.personIndex].name = newName;
+                activeData[editingTarget.personIndex].currency = newCurrency;
+                saveToStorage();
+                renderMainView(false);
+            }
+        } else if (editingTarget.type === 'debt') {
+            const newReason = document.getElementById('editInput1').value.trim();
+            const newAmount = parseFloat(document.getElementById('editInput2').value);
+            if (newReason !== '' && !isNaN(newAmount) && newAmount > 0) {
+                activeData[currentPersonIndex].debts[editingTarget.debtIndex].reason = newReason;
+                activeData[currentPersonIndex].debts[editingTarget.debtIndex].amount = newAmount;
+                activeData[currentPersonIndex].debts[editingTarget.debtIndex].initialAmount = newAmount;
+                saveToStorage();
+                renderProfileView(true);
+            }
+        }
+        editModal.classList.remove('active');
+        editingTarget = null;
+    });
+
+    cancelEditBtn.addEventListener('click', () => {
+        editModal.classList.remove('active');
+        editingTarget = null;
+    });
+
+    window.triggerPayModal = function(index) {
+        payingTargetIndex = index;
+        const activeData = getActiveData();
+        const debt = activeData[currentPersonIndex].debts[index];
+        const pCurrency = getPersonCurrency();
+        document.getElementById('payModalConcept').textContent = debt.reason;
+        document.getElementById('payModalMax').textContent = `Importe pendiente: ${debt.amount.toFixed(2)} ${pCurrency}`;
+        payAmountInput.value = '';
+        payModal.classList.add('active');
+        setTimeout(() => payAmountInput.focus(), 100);
+    };
+
+    cancelPayBtn.addEventListener('click', () => {
+        payModal.classList.remove('active');
+        payingTargetIndex = null;
+    });
+
+    savePayBtn.addEventListener('click', () => {
+        const payAmount = parseFloat(payAmountInput.value);
+        const pCurrency = getPersonCurrency();
+        if (isNaN(payAmount) || payAmount <= 0 || payingTargetIndex === null) return;
+
+        const activeData = getActiveData();
+        const debt = activeData[currentPersonIndex].debts[payingTargetIndex];
+        
+        if(!debt.initialAmount) debt.initialAmount = debt.amount;
+        const precioInicialAntesDelAbono = debt.amount;
+
+        if (payAmount >= debt.amount) {
+            // En vez de un confirm tradicional, redirige al modal personalizado de liquidación
+            payModal.classList.remove('active');
+            triggerResolveDebtDirect(payingTargetIndex);
+            payingTargetIndex = null;
+        } else {
+            debt.amount -= payAmount;
+            if (!activeData[currentPersonIndex].history) activeData[currentPersonIndex].history = [];
+            
+            const encabezadoHistorial = currentTab === 'meDeben' ? `Abono Recibido: ${debt.reason}` : `Abono Realizado: ${debt.reason}`;
+            
+            activeData[currentPersonIndex].history.unshift({
+                reason: encabezadoHistorial,
+                amount: payAmount,
+                isAbono: true,
+                precioInicial: precioInicialAntesDelAbono,
+                totalRestante: debt.amount,
+                date: getFormattedDate()
+            });
+
+            saveToStorage();
+            renderProfileView(true);
+            payModal.classList.remove('active');
+            payingTargetIndex = null;
+        }
+    });
+
+    // DISPARAR EL NUEVO MODAL DE ADVERTENCIA EN ROJO
+    window.triggerResolveDebtDirect = function(debtIndex) {
+        const activeData = getActiveData();
+        const debt = activeData[currentPersonIndex].debts[debtIndex];
+        const pCurrency = getPersonCurrency();
+        
+        indexToResolve = debtIndex;
+        resolveModalMessage.innerHTML = `¿Estás seguro de que deseas liquidar por completo el concepto:<br><strong>"${debt.reason}"</strong> por un valor de <strong>${debt.amount.toFixed(2)} ${pCurrency}</strong>?`;
+        resolveModal.classList.add('active');
+    };
+
+    confirmResolveBtn.addEventListener('click', () => {
+        resolveModal.classList.remove('active');
+        if (indexToResolve !== null) {
+            executeResolve(indexToResolve);
+            indexToResolve = null;
+        }
+    });
+
+    cancelResolveBtn.addEventListener('click', () => {
+        resolveModal.classList.remove('active');
+        indexToResolve = null;
+    });
+
+    function executeResolve(debtIndex) {
+        const element = document.getElementById(`debt-item-${debtIndex}`);
+        if (element) {
+            element.classList.add('fade-out');
+            setTimeout(() => {
+                const activeData = getActiveData();
+                if(!activeData[currentPersonIndex].debts[debtIndex]) return;
+                
+                const resolved = activeData[currentPersonIndex].debts.splice(debtIndex, 1)[0];
+                if (!activeData[currentPersonIndex].history) activeData[currentPersonIndex].history = [];
+                
+                const encabezadoHistorial = currentTab === 'meDeben' ? `Liquidado: ${resolved.reason}` : `Pagado: ${resolved.reason}`;
+
+                activeData[currentPersonIndex].history.unshift({
+                    reason: encabezadoHistorial,
+                    amount: resolved.amount,
+                    isAbono: true,
+                    precioInicial: resolved.initialAmount || resolved.amount,
+                    totalRestante: 0,
+                    date: getFormattedDate()
+                });
+
+                saveToStorage();
+                renderProfileView(true);
+            }, 300);
+        }
+    }
+
+    window.triggerDeletePerson = function(personIndex) {
+        const activeData = getActiveData();
+        indexToDelete = personIndex;
+        modalMessage.innerHTML = `¿Seguro que quieres borrar a <strong>${activeData[personIndex].name}</strong>?<br>Se eliminarán todos sus datos y deudas.`;
+        deleteModal.classList.add('active');
+    };
+
+    confirmBtn.addEventListener('click', () => {
+        deleteModal.classList.remove('active');
+        if (indexToDelete !== null) {
+            const element = document.getElementById(`person-item-${indexToDelete}`);
+            if (element) {
+                element.classList.add('fade-out');
+                setTimeout(() => {
+                    const activeData = getActiveData();
+                    activeData.splice(indexToDelete, 1);
+                    saveToStorage();
+                    renderMainView(true);
+                    indexToDelete = null;
+                }, 300);
+            }
+        }
+    });
+
+    cancelBtn.addEventListener('click', () => {
+        deleteModal.classList.remove('active');
+        indexToDelete = null;
+    });
+
+    function openProfile(index) {
+        currentPersonIndex = index;
+        mainView.classList.remove('active-view');
+        profileView.classList.add('active-view');
+        document.getElementById('tabsContainer').classList.add('hidden');
+        oldPersonTotal = 0; 
+        renderProfileView(false);
+    }
+
+    document.getElementById('backToMainBtn').addEventListener('click', () => {
+        currentPersonIndex = null;
+        profileView.classList.remove('active-view');
+        mainView.classList.add('active-view');
+        document.getElementById('tabsContainer').classList.remove('hidden');
+        renderMainView(true);
+    });
+
+    init();
+</script>
+</body>
+</html>
